@@ -1,0 +1,37 @@
+@'
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Databases and private ride data
+*.db
+*.sqlite
+*.sqlite3
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+'@ | Set-Content -Encoding utf8 .gitignore
+# Nested Python caches
+**/__pycache__/
+
+# Local configuration
+.streamlit/
+.env
+
+# Uploaded or generated files
+uploads/
+media/
