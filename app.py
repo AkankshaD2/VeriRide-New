@@ -1,4 +1,4 @@
-
+from database.db import get_ride_timeline
 from utils.ride_service import (
     create_booking,
     save_verification,
@@ -7,7 +7,11 @@ from utils.ride_service import (
 from utils.plate_verification import verify_plate
 from utils.plate_ocr import read_plate_image
 from utils.customer_service import get_booking
-from database.db import initialize_database, DATABASE_PATH
+from database.db import (
+    initialize_database,
+    DATABASE_PATH,
+    get_verification_statistics,
+)
 
 import streamlit as st
 import urllib.parse
@@ -273,14 +277,16 @@ if page == "Driver Interface":
         st.markdown("<div style='font-size: 14px; font-weight: 600; color: #1E293B; margin-bottom: 8px;'>Ride Registration Details</div>", unsafe_allow_html=True)
         col_d1, col_d2 = st.columns(2)
         with col_d1:
-            driver_name = st.text_input("Driver name", placeholder="e.g. Ramesh Sharma")
+            driver_name = st.text_input(
+                "Driver name", placeholder="e.g. Ramesh Sharma")
             customer_phone = st.text_input(
                 "Customer mobile number",
                 placeholder="10-digit mobile number",
                 max_chars=10,
             )
         with col_d2:
-            customer_name = st.text_input("Customer name", placeholder="e.g. Priya Patel")
+            customer_name = st.text_input(
+                "Customer name", placeholder="e.g. Priya Patel")
             expected_plate = st.text_input(
                 "Vehicle registration number",
                 placeholder="e.g. MH12AB1234",
@@ -374,7 +380,8 @@ elif page == "Customer Interface":
     with col_search2:
         st.write("")
         st.write("")
-        search_clicked = st.button("Find My Ride", type="primary", use_container_width=True)
+        search_clicked = st.button(
+            "Find My Ride", type="primary", use_container_width=True)
 
     if search_clicked:
         if not booking_id_input.strip():
@@ -435,6 +442,44 @@ elif page == "Customer Interface":
 
         with st.expander("📋 Copy Booking ID Reference", expanded=False):
             st.code(booking["booking_id"], language=None)
+
+        # ================= RIDE SAFETY TIMELINE =================
+        st.divider()
+        st.markdown("### 🕒 Ride Safety Timeline")
+        st.caption(
+            "Chronological history from recorded booking, "
+            "verification, and tracking data."
+        )
+
+        timeline = get_ride_timeline(booking["booking_id"])
+
+        if not timeline:
+            st.info("No timeline events are available yet.")
+        else:
+            for item in timeline:
+                with st.container(border=True):
+                    col_icon, col_event = st.columns([1, 5])
+
+                    event_name = item["event"].lower()
+
+                    if "booking" in event_name:
+                        icon = "📘"
+                    elif "verification" in event_name:
+                        icon = "🔎"
+                    elif "location" in event_name:
+                        icon = "📍"
+                    elif "tracking" in event_name:
+                        icon = "🛰️"
+                    else:
+                        icon = "📌"
+
+                    with col_icon:
+                        st.markdown(f"## {icon}")
+
+                    with col_event:
+                        st.markdown(f"**{item['event']}**")
+                        st.caption(str(item["timestamp"]))
+                        st.write(item["details"])
 
         # ================= PASSENGER SAFETY CENTER =================
 
@@ -509,6 +554,67 @@ elif page == "Customer Interface":
                 "Keep the sharing page open in your browser while tracking is active."
             )
 
+            st.divider()
+            st.markdown("#### 🚨 Emergency SOS")
+
+            st.caption(
+                "Need help during your ride? Prepare an alert "
+                "for your trusted emergency contact."
+            )
+
+            sos_confirmed = st.checkbox(
+                "I need emergency assistance",
+                key=f"sos_confirm_{booking['booking_id']}",
+            )
+
+            if st.button(
+                "🆘 Prepare SOS Alert",
+                type="primary",
+                use_container_width=True,
+                key=f"sos_button_{booking['booking_id']}",
+            ):
+                if not sos_confirmed:
+                    st.warning(
+                        "Please confirm the emergency before "
+                        "preparing the SOS alert."
+                    )
+                elif not emergency_phone.isdigit() or len(emergency_phone) != 10:
+                    st.error(
+                        "Enter a valid 10-digit trusted contact "
+                        "number in the Emergency Contact field."
+                    )
+                else:
+                    sos_message = (
+                        "🚨 VERIRIDE EMERGENCY SOS\n"
+                        f"Booking ID: {booking['booking_id']}\n"
+                        f"Registered plate: {booking['expected_plate']}\n"
+                        "The passenger may need assistance.\n\n"
+                        f"Live location link: {live_url}\n"
+                        "Open the link if location sharing is active.\n\n"
+                        "Please contact me as soon as possible."
+                    )
+
+                    sos_url = (
+                        "https://wa.me/91"
+                        + emergency_phone
+                        + "?text="
+                        + urllib.parse.quote(sos_message)
+                    )
+
+                    st.link_button(
+                        "📲 Open WhatsApp SOS",
+                        sos_url,
+                        type="primary",
+                        use_container_width=True,
+                    )
+
+                    st.info(
+                        "WhatsApp will open with a prepared message. "
+                        "Review it and press Send. Location sharing "
+                        "must be active for the live location link "
+                        "to show current coordinates."
+                    )
+
         # ================= NUMBER PLATE VERIFICATION =================
 
         st.divider()
@@ -554,6 +660,7 @@ elif page == "Customer Interface":
                         result = verify_plate(
                             booking["expected_plate"],
                             detected_plate,
+                            ocr_confidence=confidence,
                         )
 
                         save_verification(
@@ -566,16 +673,19 @@ elif page == "Customer Interface":
                         )
 
                         # Display comparison metrics
-                        st.markdown("<div style='margin-top: 14px; margin-bottom: 8px; font-weight: 600; color: #1E293B;'>Analysis Telemetry</div>", unsafe_allow_html=True)
+                        st.markdown(
+                            "<div style='margin-top: 14px; margin-bottom: 8px; font-weight: 600; color: #1E293B;'>Analysis Telemetry</div>", unsafe_allow_html=True)
                         m1, m2, m3, m4 = st.columns(4)
                         with m1:
-                            st.metric("Registered Plate", result['expected_plate'])
+                            st.metric("Registered Plate",
+                                      result['expected_plate'])
                         with m2:
                             st.metric("Detected Plate", detected_plate)
                         with m3:
                             st.metric("OCR Confidence", f"{confidence:.1%}")
                         with m4:
-                            st.metric("Similarity Score", f"{result['similarity']}%")
+                            st.metric("Similarity Score",
+                                      f"{result['similarity']}%")
 
                         # ---------- MATCH ----------
 
@@ -592,7 +702,15 @@ elif page == "Customer Interface":
                             """, unsafe_allow_html=True)
 
                         # ---------- MISMATCH ----------
-
+                        elif result["status"] in (
+                            "Needs Manual Verification",
+                            "Unable to Verify",
+                        ):
+                            st.warning(
+                                "⚠️ Manual review required. "
+                                "The plate could not be verified confidently. "
+                                "Check the image and vehicle details before boarding."
+                            )
                         elif result["status"] == "Mismatch":
                             st.markdown("""
                             <div style="background: #FEF2F2; border: 1px solid #FECACA; border-left: 6px solid #DC2626; border-radius: 8px; padding: 18px; margin: 16px 0;">
@@ -710,10 +828,34 @@ elif page == "Customer Interface":
                 booking["booking_id"]
             )
 
+            stats = get_verification_statistics(
+                booking["booking_id"]
+            )
+
+            st.markdown("#### 📊 Verification Summary")
+
+            metric1, metric2 = st.columns(2)
+            metric3, metric4 = st.columns(2)
+
+            with metric1:
+                st.metric("Total Attempts", stats["total_attempts"])
+
+            with metric2:
+                st.metric("✅ Matches", stats["matches"])
+
+            with metric3:
+                st.metric("🚨 Mismatches", stats["mismatches"])
+
+            with metric4:
+                st.metric("⚠️ Manual Reviews", stats["manual_reviews"])
+
+            st.divider()
+
             if history:
                 for record in history:
                     st_val = record['verification_status']
-                    icon = "✅" if st_val == "Match" else ("🚨" if st_val == "Mismatch" else "⚠️")
+                    icon = "✅" if st_val == "Match" else (
+                        "🚨" if st_val == "Mismatch" else "⚠️")
                     with st.expander(
                         f"{icon} Attempt #{record['verification_id']} — {st_val} — {record['created_at']}"
                     ):

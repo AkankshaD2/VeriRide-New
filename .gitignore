@@ -1,6 +1,6 @@
-@'
-# Python cache
+﻿# Python cache
 __pycache__/
+**/__pycache__/
 *.py[cod]
 
 # Virtual environments
@@ -14,7 +14,7 @@ env/
 !.env.example
 .streamlit/secrets.toml
 
-# Databases and private ride data
+# Local databases and private ride data
 *.db
 *.sqlite
 *.sqlite3
@@ -24,13 +24,6 @@ env/
 .idea/
 .DS_Store
 Thumbs.db
-'@ | Set-Content -Encoding utf8 .gitignore
-# Nested Python caches
-**/__pycache__/
-
-# Local configuration
-.streamlit/
-.env
 
 # Uploaded or generated files
 uploads/

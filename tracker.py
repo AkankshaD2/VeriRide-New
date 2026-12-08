@@ -336,6 +336,7 @@ def view_live_location(token):
 <script>
 const token = {{ token | tojson }};
 let lastCoordinates = "";
+const STALE_AFTER_SECONDS = 15;
 
 async function refreshLocation() {
   try {
@@ -357,11 +358,26 @@ async function refreshLocation() {
     }
 
     const coordinates = data.latitude + "," + data.longitude;
-    document.getElementById("status").textContent =
-      "Sharing active. Last update: " + data.updated_at +
-      (data.accuracy ? " (accuracy approx. " +
-      Math.round(data.accuracy) + " metres)" : "");
 
+    // Check how old the last saved location update is.
+    const updatedAt = new Date(data.updated_at).getTime();
+    const ageSeconds = (Date.now() - updatedAt) / 1000;
+    const status = document.getElementById("status");
+
+    if (Number.isNaN(updatedAt) || ageSeconds < 0) {
+      status.textContent =
+        "Location timestamp unavailable. Please check the connection.";
+    } else if (ageSeconds > STALE_AFTER_SECONDS) {
+      status.textContent =
+        "⚠️ Location may be stale. Last update was " +
+        Math.round(ageSeconds) + " seconds ago. The displayed location may be outdated.";
+    } else {
+      status.textContent =
+        "🟢 Live location updating. Last update: " + data.updated_at +
+        (data.accuracy != null
+          ? " (accuracy approx. " + Math.round(data.accuracy) + " metres)"
+          : "");
+    }
     if (coordinates !== lastCoordinates) {
       lastCoordinates = coordinates;
       document.getElementById("map").innerHTML =
